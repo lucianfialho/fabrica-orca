@@ -1,0 +1,38 @@
+name: Risco
+
+# Classifica o PR por regra fixa (sem LLM). risco:alto sempre exige revisão humana.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  risco:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Classificar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          files=$(gh pr view "$PR" -R "$REPO" --json files --jq '.files[].path')
+          linhas=$(gh pr view "$PR" -R "$REPO" --json additions,deletions --jq '.additions + .deletions')
+          motivo=""
+          has() { echo "$files" | grep -qiE "$1"; }
+          has '^\.github/'                                    && motivo="$motivo CI;"
+          has '^(package\.json|package-lock\.json|pnpm-lock\.yaml)$' && motivo="$motivo dependências;"
+          has '(^|/)\.env'                                    && motivo="$motivo env;"
+          has '^(vercel\.json|next\.config\.[a-z]+)$'        && motivo="$motivo deploy/config;"
+          has '^(middleware|proxy)\.[jt]s$'                  && motivo="$motivo middleware;"
+          has '^app/api/'                                     && motivo="$motivo rotas de API;"
+          has 'auth|token|secret|credential'                  && motivo="$motivo credenciais;"
+          has '^lib/.*(db|database|kv|crm|slack)'          && motivo="$motivo integrações;"
+          [ "$linhas" -gt 300 ]                              && motivo="$motivo diff de $linhas linhas;"
+          if [ -n "$motivo" ]; then add=risco:alto; rm=risco:baixo; else add=risco:baixo; rm=risco:alto; fi
+          gh pr edit "$PR" -R "$REPO" --add-label "$add" --remove-label "$rm" 2>/dev/null \
+            || gh pr edit "$PR" -R "$REPO" --add-label "$add"
+          echo "### $add${motivo:+ —$motivo}" >> "$GITHUB_STEP_SUMMARY"

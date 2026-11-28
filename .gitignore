@@ -1,0 +1,6 @@
+__pycache__/
+.env
+.env.*
+!.env.example
+dados.json
+board-artifact.html

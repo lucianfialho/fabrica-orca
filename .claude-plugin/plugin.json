@@ -1,0 +1,9 @@
+{
+  "name": "fabrica-orca",
+  "displayName": "Fábrica de software com Orca",
+  "version": "0.1.0",
+  "description": "Monta e opera uma fábrica de software com o Orca: issue liberada vira PR num host próprio, com travas de segurança, auditoria, revisão e quadro. O merge é humano.",
+  "author": { "name": "Lucian Fialho" },
+  "license": "MIT",
+  "keywords": ["orca", "fabrica", "automacao", "issues", "seguranca", "pipeline"]
+}

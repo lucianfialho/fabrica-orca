@@ -1,0 +1,12 @@
+{
+  "titulo": "Fábricas de software",
+  "desde": "01/01",
+  "pessoas": [
+    {"login": "seu-login", "nome": "Responsável", "papel": "libera em todas as fábricas e faz o merge", "aprova": true},
+    {"login": "login-do-design", "nome": "Design", "papel": "design · libera nos sites"}
+  ],
+  "repos": [
+    {"nome": "site", "repo": "org/site", "ligada": true, "minutos": [15, 45], "liberam": ["seu-login", "login-do-design"]},
+    {"nome": "cli", "repo": "org/cli", "ligada": true, "minutos": [17, 47], "liberam": ["seu-login"]}
+  ]
+}
