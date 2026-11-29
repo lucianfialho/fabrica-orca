@@ -81,23 +81,33 @@ cat > /usr/local/bin/fabrica-fila <<'EOF'
 #!/usr/bin/env bash
 # fabrica-fila <dono/repo>: números das issues liberadas, mais antiga primeiro.
 # Quem libera: ~/.config/fabrica/liberadores, uma linha por repo: `dono/repo login1 login2`; a linha `* login` é o padrão.
-# Sem linha que sirva, ninguém libera (a fila sai vazia).
+# Saída 0: consulta completa (sem número = fila vazia). Saída 2: o GitHub falhou. Saída 3: ninguém configurado para liberar.
+# Falha nunca é fila vazia: a mensagem vai para o stderr.
 # Liberada = aberta, etiqueta `agente`, sem `em-andamento` e sem `needs-human` (a fábrica marcou que depende de você), o ÚLTIMO "labeled agente" foi feito por um liberador do repo,
 # e sem PR aberto que a feche (erro na consulta = não pega).
 R="${1:?dono/repo}"
 CONF="$HOME/.config/fabrica/liberadores"
 PADRAO=$(awk -v r="$R" '$1==r{$1="";print;f=1;exit} $1=="*"{$1="";d=$0} END{if(!f)print d}' "$CONF" 2>/dev/null)
 LIBERADORES="${FABRICA_LIBERADOR:-$PADRAO}"
-for n in $(gh issue list -R "$R" -l agente --state open --search '-label:em-andamento -label:needs-human' --json number --jq 'sort_by(.number)[].number'); do
-  quem=$(gh api "repos/$R/issues/$n/events" --paginate --jq '[.[] | select(.event=="labeled" and .label.name=="agente")] | last | .actor.login' 2>/dev/null)
+[[ -n "${LIBERADORES// /}" ]] || { echo "fabrica-fila: ninguém configurado para liberar $R (confira $CONF)" >&2; exit 3; }
+lista=$(gh issue list -R "$R" -l agente --state open --search '-label:em-andamento -label:needs-human' --json number --jq 'sort_by(.number)[].number') \
+  || { echo "fabrica-fila: falha ao listar as issues de $R" >&2; exit 2; }
+falha=0
+falhou() { echo "fabrica-fila: falha ao consultar $1; a issue #$n ficou de fora" >&2; falha=2; }
+for n in $lista; do
+  quem=$(gh api "repos/$R/issues/$n/events" --paginate --jq '[.[] | select(.event=="labeled" and .label.name=="agente")] | last | .actor.login') \
+    || { falhou "quem liberou"; continue; }
   [[ -n "$quem" && " $LIBERADORES " == *" $quem "* ]] || continue
   # já tem PR aberto que fecha a issue? então não é trabalho novo
-  refs=$(gh issue view "$n" -R "$R" --json closedByPullRequestsReferences --jq '.closedByPullRequestsReferences[]|"\(.repository.owner.login)/\(.repository.name)#\(.number)"' 2>/dev/null) || continue
+  refs=$(gh issue view "$n" -R "$R" --json closedByPullRequestsReferences --jq '.closedByPullRequestsReferences[]|"\(.repository.owner.login)/\(.repository.name)#\(.number)"') \
+    || { falhou "os PRs da issue"; continue; }
   aberto=0
-  for ref in $refs; do st=$(gh pr view "${ref##*#}" -R "${ref%#*}" --json state --jq .state 2>/dev/null || echo ERRO)
+  for ref in $refs; do
+    st=$(gh pr view "${ref##*#}" -R "${ref%#*}" --json state --jq .state) || { falhou "o PR $ref"; aberto=1; continue; }
     [ "$st" = MERGED ] || [ "$st" = CLOSED ] || aberto=1; done
-  [ "$aberto" = 0 ] && echo "$n"
+  if [ "$aberto" = 0 ]; then echo "$n"; fi
 done
+exit "$falha"
 EOF
 chmod 755 /usr/local/bin/fabrica-fila
 

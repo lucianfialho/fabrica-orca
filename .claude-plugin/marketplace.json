@@ -3,6 +3,6 @@
   "owner": { "name": "Lucian Fialho" },
   "description": "Fábrica de software com o Orca",
   "plugins": [
-    { "name": "fabrica-orca", "source": "./", "description": "Monta e opera uma fábrica de software com o Orca, com travas de segurança, auditoria e quadro.", "version": "0.1.0", "author": { "name": "Lucian Fialho" } }
+    { "name": "fabrica-orca", "source": "./", "description": "Monta e opera uma fábrica de software com o Orca, com travas de segurança, auditoria e quadro.", "author": { "name": "Lucian Fialho" } }
   ]
 }

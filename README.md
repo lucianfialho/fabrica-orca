@@ -10,12 +10,24 @@ um agente num host próprio entrega um PR, outra esteira revisa, **uma pessoa fa
 | `/fabrica-orca:adicionar-repo` | Colocar um repositório (ou um projeto novo) na fábrica |
 | `/fabrica-orca:auditar` | Conferir as travas de segurança no host e no GitHub |
 | `/fabrica-orca:diagnosticar` | Descobrir por que a fábrica parou, travou ou entrou em laço |
+| `/fabrica-orca:atualizar` | Atualizar o Orca (cliente e host), o plugin e o que ele instalou no host |
 | `/fabrica-orca:quadro` | Gerar o quadro (painel + fluxo por fábrica) |
 
 ## Instalar
 
     /plugin marketplace add lucianfialho/fabrica-orca
     /plugin install fabrica-orca@fabrica-orca
+
+## Onde cada coisa roda
+
+| Papel | Máquina | O que fica nela |
+|---|---|---|
+| **Cliente** | A de quem monta e opera (ex.: o Mac) | Este plugin, o app Orca pareado com o host, `ssh` e `gh` |
+| **Host** | O servidor Linux sempre ligado | Orca Server, automações e seus prompts, scripts `fabrica-*`, tokens, clones |
+
+O plugin roda no cliente. Os arquivos de `scripts/*.sh` são **instaladores do host**, enviados por `ssh`.
+Atualizar o plugin **não** muda o host: use a skill `atualizar`.
+Quem só pede mudanças não precisa deste plugin: bastam o GitHub e a etiqueta `agente`.
 
 ## Requisitos
 - Host Linux x86_64 sempre ligado, com Orca Server, `gh`, `git`, Python 3, systemd e cron.
