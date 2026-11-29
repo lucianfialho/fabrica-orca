@@ -164,11 +164,30 @@ for a in sorted(achar(bruto or {}), key=lambda a: a["name"]):
         aponta("aviso", f"{nome} abriu {rod} rodadas em 24 h: pode estar em laço na mesma issue")
 
 # ---- GitHub, só das esteiras fabrica-* ligadas
+def consulta_fila(r):
+    saida = ag(f"timeout 90 /usr/local/bin/fabrica-fila {r} 2>/dev/null; echo rc=$?", 100).split()
+    rc = saida.pop()[3:] if saida and saida[-1].startswith("rc=") else "sem resposta"
+    return [int(n) for n in saida if n.isdigit()], None if rc == "0" else rc
+
+
+def versao_orca():
+    """Compara o Orca do host com o último release estável. Falha na consulta não vira "em dia"."""
+    num = lambda s: tuple(map(int, m.group().split("."))) if (m := re.search(r"\d+\.\d+\.\d+", s or "")) else None
+    instalada = num(ag("/opt/orca-server/bin/orca-ide --version", 30))
+    rel = js(sh(["curl", "-fsS", "-m", "20", "https://api.github.com/repos/stablyai/orca/releases/latest"], 25), {})
+    ultima = num((rel or {}).get("tag_name"))
+    txt = lambda v: ".".join(map(str, v)) if v else None
+    return {"instalada": txt(instalada), "ultima": txt(ultima),
+            "atrasado": instalada < ultima if instalada and ultima else None}
+
+
 def repo_info(r):
     lista = lambda cmd: js(ag(f"timeout 60 gh {cmd} -R {r}", 75), [])
+    fila, fila_erro = consulta_fila(r)
     return {
         "repo": r,
-        "fila": [int(n) for n in ag(f"timeout 90 /usr/local/bin/fabrica-fila {r}", 100).split() if n.isdigit()],
+        "fila": fila,
+        "fila_erro": fila_erro,
         "andamento": lista("issue list -l em-andamento --state open --json number,title"),
         "humano": lista("issue list -l needs-human --state open --json number,title"),
         "prs": lista("pr list --state open --search 'head:fabrica' --json number,title,createdAt"),
@@ -187,12 +206,21 @@ with concurrent.futures.ThreadPoolExecutor(4) as pool:
 for r in repos:
     nome = r["repo"].split("/")[1]
     viva = any(f"/{nome}/auto-fabrica-" in c for c in cwds)
+    if r["fila_erro"]:
+        aponta("critico", f"{r['repo']}: a consulta da fila falhou (saída {r['fila_erro']}); rode fabrica-fila {r['repo']} como agents para ver o erro")
     if r["andamento"] and not r["prs"] and not viva:
         aponta("aviso", f"{r['repo']}: issue " + ", ".join(f"#{i['number']}" for i in r["andamento"]) + " em andamento sem sessão viva e sem PR (etiqueta presa)")
     if r["humano"]:
         aponta("aviso", f"{r['repo']}: " + ", ".join(f"#{i['number']}" for i in r["humano"]) + " esperando resposta sua")
 
+orca = versao_orca()
+if orca["atrasado"]:
+    aponta("aviso", f"Orca do host na {orca['instalada']}; a estável é {orca['ultima']} (skill atualizar)")
+elif orca["atrasado"] is None:
+    aponta("aviso", "não consegui comparar a versão do Orca do host com o último release")
+
 dados = {
+    "orca": orca,
     "gerado_em": int(time.time()), "levou_s": round(time.time() - inicio), "host": os.uname().nodename,
     "maquina": maquina, "trava": trava, "sessoes": sessoes, "vigia": vigia,
     "esteiras": esteiras, "repos": repos, "atencao": atencao,
@@ -204,6 +232,7 @@ def relatorio():
     print(f"memória livre {m['mem_livre_gb']} de {m['mem_total_gb']} GB; swap {m['swap_usado_mb']} de {m['swap_total_mb']} MB; "
           f"carga {' '.join(map(str, m['carga']))}; disco {m['disco_pct']}% ({m['disco_livre_gb']} GB livres)")
     print(f"orca-server: {'ativo' if m['orca_ativo'] else 'PARADO'}, {m['orca_mem_gb']} GB, reinícios {m['orca_reinicios']}; mortes por falta de memória em 24 h: {m['oom_24h']}")
+    print(f"versão do Orca no host: {orca['instalada'] or '?'}; estável publicada: {orca['ultima'] or '?'}")
     print("\n== trava agora\n" + ("livre" if trava["livre"] else "ocupada: " + "; ".join(trava["motivos"])))
     print("\n== sessões do claude")
     for s in automacao:
@@ -219,7 +248,10 @@ def relatorio():
     print("\n== GitHub, esteiras ligadas")
     nums = lambda itens: ", ".join(f"#{i['number']}" for i in itens) or "nenhuma"
     for r in repos:
-        print(f"  {r['repo']}\n      fila: {', '.join('#%d' % n for n in r['fila']) or 'vazia'} | em andamento: {nums(r['andamento'])} | "
+        fila = ", ".join("#%d" % n for n in r["fila"]) or ("ERRO ao consultar" if r["fila_erro"] else "vazia")
+        if r["fila"] and r["fila_erro"]:
+            fila += " (consulta incompleta)"
+        print(f"  {r['repo']}\n      fila: {fila} | em andamento: {nums(r['andamento'])} | "
               f"esperando você: {nums(r['humano'])} | PRs abertos: {nums(r['prs'])} | aceitos em 7 dias: {len(r['entregues'])}")
     print("\n== atenção")
     print("\n".join(f"  - {a['texto']}" for a in atencao) or "nada a apontar")
