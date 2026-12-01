@@ -1,0 +1,54 @@
+name: Risco
+
+# Classifica o PR por regra fixa (sem LLM). A regra é ao contrário do modelo em templates/risk.yml:
+# neste repo TUDO é risco:alto, menos os documentos simples da lista abaixo. scripts/ roda como root no
+# host; skills/ e templates/ são instruções que agentes executam.
+#
+# Não há checkout: nenhum código do PR é baixado nem executado, só a lista de arquivos é lida pela API.
+# É `pull_request` de propósito (nunca `pull_request_target`). Limite: em PR de fork o token é só leitura,
+# então a etiqueta não é aplicada; o resultado fica no resumo do job e uma pessoa etiqueta. Outro limite:
+# num PR que mude este arquivo, o GitHub roda a versão do PR; não confie na etiqueta de PR que toca .github/.
+# A etiqueta é sinal para quem revisa. Não há merge automático.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: risco-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  risco:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Classificar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          set -euo pipefail
+          # um nome por linha, em JSON (nome com quebra de linha não vira dois); rename conta o nome antigo também
+          nomes=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty) | @json')
+          lidos=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename | @json' | grep -c . || true)
+          total=$(gh api "repos/$REPO/pulls/$PR" --jq .changed_files)
+          motivo=""
+          # a API devolve no máximo 3000 arquivos: lista vazia ou incompleta nunca é risco baixo
+          if [ "$lidos" -eq 0 ] || [ "$lidos" != "$total" ]; then motivo="lista de arquivos incompleta ($lidos de $total)"
+          elif grep -qvxE '"(README\.md|CHANGELOG\.md|LICENSE)"' <<<"$nomes"; then motivo="mexe em algo além de documento simples"
+          fi
+          if [ -n "$motivo" ]; then add=risco:alto; rm=risco:baixo; else add=risco:baixo; rm=risco:alto; fi
+          echo "### $add${motivo:+: $motivo}" >> "$GITHUB_STEP_SUMMARY"
+          if gh pr edit "$PR" -R "$REPO" --add-label "$add" --remove-label "$rm"; then exit 0; fi
+          if [ "$FORK" = true ]; then
+            echo "::warning::PR de fork: token só de leitura, etiqueta não aplicada. Classificação: $add. Uma pessoa precisa etiquetar."
+            exit 0
+          fi
+          echo "::error::não consegui etiquetar o PR com $add (as etiquetas risco:alto e risco:baixo existem no repo?)"
+          exit 1
