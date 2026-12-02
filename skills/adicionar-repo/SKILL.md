@@ -11,7 +11,8 @@ Confirme antes de: dar push, fazer merge, mudar proteção de branch ou ligar a 
 2. **O que é produção?** Scripts, rotas de cron, envio de e-mail ou mensagem, banco real, build que consulta produção. Tudo vai para a linha de proibidos do prompt.
 3. **CI e risco:** adapte `${CLAUDE_PLUGIN_ROOT}/templates/ci.yml` e `risk.yml` (são para Node e Next.js). Quem adiciona é uma pessoa: o token da fábrica não mexe em `.github/`.
 4. **Main:** proteção ou ruleset exigindo PR. Se o plano não permitir, registre a decisão.
-5. **Etiquetas:** `agente`, `em-andamento`, `needs-human`, `risco:alto`, `risco:baixo`.
+5. **Etiquetas:** `agente`, `em-andamento`, `needs-human`, `risco:alto`, `risco:baixo`. Rode `scripts/fabrica-etiquetas.sh dono/repo`
+   (só mostra o que falta). Com o ok da pessoa, repita com `--aplicar`: ele cria só as que faltam. Sem `risco:alto` e `risco:baixo` o workflow de risco falha.
 6. **Token:** inclua o repo no token do dono. Editar o token não muda o valor.
 7. **Liberadores:** ajuste o arquivo no host.
 8. **Host:** `fabrica-add-repo dono/repo` como `agents`. Fixe as versões de ferramentas iguais às do CI.
