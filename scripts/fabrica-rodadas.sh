@@ -240,7 +240,8 @@ for _ in range(1 if execs else 30):   # na primeira vez busca o histórico intei
         linha = ((pre.get("stdout") or "").strip().splitlines() or [""])[0][:160]
         motivo = None
         if x.get("status") == "skipped_precheck":
-            motivo = ("fila vazia" if linha.startswith("livre") else "precheck passou do prazo" if pre.get("timedOut")
+            motivo = ("fila com erro" if "FILA COM ERRO" in (pre.get("stdout") or "") else
+                      "fila vazia" if linha.startswith("livre") else "precheck passou do prazo" if pre.get("timedOut")
                       else "máquina ocupada" if linha else "precheck falhou")
         execs[x["id"]] = {"id": x["id"], "esteira": re.sub(r" run \d+$", "", x.get("title") or ""), "n": x.get("runNumber"),
                           "quando": (x.get("scheduledFor") or x.get("createdAt") or 0) / 1000, "status": x.get("status"),
