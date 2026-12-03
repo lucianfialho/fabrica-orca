@@ -33,6 +33,10 @@ jobs:
           has '^lib/.*(db|database|kv|crm|slack)'          && motivo="$motivo integrações;"
           [ "$linhas" -gt 300 ]                              && motivo="$motivo diff de $linhas linhas;"
           if [ -n "$motivo" ]; then add=risco:alto; rm=risco:baixo; else add=risco:baixo; rm=risco:alto; fi
+          # As etiquetas nascem sozinhas: repo novo na fábrica não precisa de passo manual (o token tem pull-requests: write,
+          # que também cria etiqueta). Já existindo, o create falha e segue; a falha real aparece no `pr edit` abaixo.
+          gh label create risco:alto  -R "$REPO" --color D93F0B --description "Pela regra fixa, exige revisão humana atenta" 2>/dev/null || true
+          gh label create risco:baixo -R "$REPO" --color 0E8A16 --description "Pela regra fixa, mudança de baixo risco" 2>/dev/null || true
           gh pr edit "$PR" -R "$REPO" --add-label "$add" --remove-label "$rm" 2>/dev/null \
             || gh pr edit "$PR" -R "$REPO" --add-label "$add"
           echo "### $add${motivo:+ —$motivo}" >> "$GITHUB_STEP_SUMMARY"
