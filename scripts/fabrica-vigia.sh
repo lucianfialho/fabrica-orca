@@ -3,7 +3,7 @@
 #   ssh root@HOST 'bash -s' < scripts/fabrica-vigia.sh
 # A cada 5 min (systemd timer):
 #   - encerra a fábrica que já abriu PR e está parada há 10 min (libera a trava da fila);
-#   - encerra a fábrica que terminou a vez sem PR e está quieta há 20 min;
+#   - encerra a fábrica que terminou a vez sem PR e está quieta há 20 min (e, se a issue ficou `em-andamento` sem aviso, salva o trabalho e a devolve com needs-human);
 #   - encerra sessão de automação que passou do prazo (fábrica 90 min, auditoria 45 min),
 #     salva o trabalho da fábrica (push da branch fabrica/issue-N), comenta na issue e tira `em-andamento`;
 #   - registra no journal quando o Orca está sufocando de memória (ver: journalctl -t fabrica-vigia).
@@ -52,6 +52,30 @@ matar() {  # todos os processos desse worktree (o claude, subagentes, testes)
 comoagents() { runuser -l agents -c "export PATH=\$HOME/.local/bin:\$PATH; $1"; }
 nota() {  # nota e status no card do Orca: $1 worktree, $2 texto (sem aspas simples), $3 status opcional
   comoagents "/opt/orca-server/bin/orca-ide worktree set --worktree 'path:$1' --comment '$2' ${3:+--workspace-status $3} --unread --json" >/dev/null 2>&1 || true; }
+devolve_a_issue() {  # $1 worktree, $2 motivo (sem aspas simples). Sessão encerrada SEM PR: se a issue continua `em-andamento`, a sessão não deixou
+  # nota nem etiqueta (ex.: esperava uma verificação em segundo plano e encerrou o turno). Salva o trabalho e devolve a issue ao humano.
+  local cwd=$1 motivo=$2 br n repo estado etiquetas sujo salvo
+  br=$(ramo "$cwd")
+  n=$(printf '%s' "$br" | sed -nE 's|^(.*/)?fabrica/issue-([0-9]+).*|\2|p')
+  [ -n "$n" ] || n=$(runuser -u agents -- git -C "$cwd" log -1 --format=%s 2>/dev/null | sed -nE 's|.*[(]#([0-9]+)[)][^()]*$|\1|p')
+  [ -n "$n" ] || { log "${cwd##*/}: não achei o número da issue (ramo '$br'), nada a devolver"; return 0; }
+  repo=$(repo_de "$cwd")
+  estado=$(comoagents "gh issue view $n -R $repo --json state --jq .state" 2>/dev/null || echo ERRO)
+  [ "$estado" = OPEN ] || { log "${cwd##*/}: issue $repo#$n está $estado, nada a fazer"; return 0; }
+  etiquetas=$(comoagents "gh issue view $n -R $repo --json labels --jq '[.labels[].name]|join(\",\")'" 2>/dev/null || echo ERRO)
+  case ",$etiquetas," in
+    *,em-andamento,*) ;;
+    *) log "${cwd##*/}: issue $repo#$n não está em-andamento (a sessão deixou as etiquetas dela): nada a fazer"; return 0 ;;
+  esac
+  sujo=$(runuser -u agents -- git -C "$cwd" status --porcelain | wc -l)
+  comoagents "cd '$cwd' && git push -q origin 'HEAD:refs/heads/fabrica/issue-$n-resgate'" >/dev/null 2>&1 \
+    && salvo="branch \`fabrica/issue-$n-resgate\` no GitHub" || salvo="só no worktree \`$cwd\` (push falhou)"
+  # `needs-human` tira a issue da fila sem remover `agente`; `em-andamento` sai para não parecer que alguém trabalha nela
+  comoagents "gh issue edit $n -R $repo --remove-label em-andamento --add-label needs-human" >/dev/null 2>&1 || true
+  comoagents "gh issue comment $n -R $repo --body 'A fábrica $motivo: a sessão foi encerrada pelo vigia sem PR e sem deixar aviso. Trabalho commitado: ${salvo}. Arquivos não commitados no worktree: ${sujo}. A issue ficou com needs-human; abra o PR a partir do branch de resgate ou devolva com a etiqueta agente.'" >/dev/null 2>&1 || true
+  nota "$cwd" "#$n · encerrada sem PR · devolvida (needs-human)"
+  log "${cwd##*/}: issue $repo#$n devolvida; trabalho: $salvo"
+}
 
 pressao=$(awk '/^some/{split($3,a,"="); printf "%d", a[2]}' $CG/memory.pressure 2>/dev/null || echo 0)
 uso=$(awk '{printf "%.1f", $1/1e9}' $CG/memory.current 2>/dev/null || echo 0)
@@ -88,10 +112,11 @@ for p in $(pgrep -u agents -x claude); do
         fi
       fi ;;
     esac
-    # terminou a vez sem PR: o Orca mantém a sessão viva até o prazo. Não mexe em etiqueta nem na nota (a sessão já deixou as dela).
+    # terminou a vez sem PR: o Orca mantém a sessão viva até o prazo. Se ela deixou as etiquetas e a nota (issue bloqueada), não mexe;
+    # se a issue continua `em-andamento`, a sessão parou sem avisar e `devolve_a_issue` salva o trabalho e a devolve ao humano.
     if vez_acabou "$proj" "$SEM_PR_OCIOSO_MIN"; then
       log "encerrando fabrica $nome: terminou sem PR e está quieta há ${SEM_PR_OCIOSO_MIN}+ min (${min} min no total)"
-      [ "$DRY" = 1 ] || matar "$cwd"
+      [ "$DRY" = 1 ] || { matar "$cwd"; devolve_a_issue "$cwd" "terminou o turno sem abrir PR"; }
     fi
     continue
   fi
