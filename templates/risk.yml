@@ -1,6 +1,8 @@
 name: Risco
 
 # Classifica o PR por regra fixa (sem LLM). risco:alto sempre exige revisão humana.
+# Critério: caminhos sensíveis, mais de 200 linhas de código, ou 40+ linhas de código sem teste.
+# Documentação, lockfile e teste não contam como código. Ajuste os caminhos ao seu projeto.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -19,19 +21,34 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          files=$(gh pr view "$PR" -R "$REPO" --json files --jq '.files[].path')
-          linhas=$(gh pr view "$PR" -R "$REPO" --json additions,deletions --jq '.additions + .deletions')
+          set -e   # erro de consulta derruba o job: sem etiqueta é melhor que etiqueta errada
+          total=$(gh pr view "$PR" -R "$REPO" --json changedFiles --jq '.changedFiles')
+          lista=$(gh pr view "$PR" -R "$REPO" --json files --jq '.files[] | [.path, (.additions + .deletions)] | @tsv')
+          files=$(printf '%s\n' "$lista" | cut -f1)
+          # Linhas de código: não contam documentação, lockfile, CI nem teste.
+          codigo=$(printf '%s\n' "$lista" | awk -F'\t' '
+            $1 ~ /\.(md|mdx|txt|lock)$/ || $1 ~ /(^|\/)(package-lock\.json|pnpm-lock\.yaml)$/ || $1 ~ /^(docs|\.github)\// {next}
+            $1 ~ /(^|\/)(test|tests|__tests__)\// || $1 ~ /\.(test|spec)\./ {next}
+            {s += $2} END {print s + 0}')
+          listados=$(printf '%s\n' "$files" | grep -c . || true)
           motivo=""
           has() { echo "$files" | grep -qiE "$1"; }
+          # A lista da API pode vir cortada em PR grande: na dúvida, é alto.
+          [ "$listados" -lt "$total" ]                        && motivo="$motivo lista de arquivos incompleta;"
           has '^\.github/'                                    && motivo="$motivo CI;"
           has '^(package\.json|package-lock\.json|pnpm-lock\.yaml)$' && motivo="$motivo dependências;"
           has '(^|/)\.env'                                    && motivo="$motivo env;"
           has '^(vercel\.json|next\.config\.[a-z]+)$'        && motivo="$motivo deploy/config;"
           has '^(middleware|proxy)\.[jt]s$'                  && motivo="$motivo middleware;"
           has '^app/api/'                                     && motivo="$motivo rotas de API;"
-          has 'auth|token|secret|credential'                  && motivo="$motivo credenciais;"
+          # Credenciais: o nome do arquivo ou da pasta, não um pedaço qualquer do caminho.
+          has '(^|[/._-])(o?auth|credentials?|secrets?|tokens?)($|[/._-])' && motivo="$motivo credenciais;"
           has '^lib/.*(db|database|kv|crm|slack)'          && motivo="$motivo integrações;"
-          [ "$linhas" -gt 300 ]                              && motivo="$motivo diff de $linhas linhas;"
+          [ "$codigo" -gt 200 ]                               && motivo="$motivo $codigo linhas de código;"
+          # Código sem teste só pesa a partir de 40 linhas.
+          if [ "$codigo" -ge 40 ] && ! has '(^|/)(test|tests|__tests__)/|\.(test|spec)\.'; then
+            motivo="$motivo $codigo linhas de código sem teste;"
+          fi
           if [ -n "$motivo" ]; then add=risco:alto; rm=risco:baixo; else add=risco:baixo; rm=risco:alto; fi
           gh pr edit "$PR" -R "$REPO" --add-label "$add" --remove-label "$rm" 2>/dev/null \
             || gh pr edit "$PR" -R "$REPO" --add-label "$add"
