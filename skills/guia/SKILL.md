@@ -28,7 +28,7 @@ Por linha: a automação do Orca, com agenda, precheck e prompt.
 - Segurança, o que protege e o que **não** protege: `references/seguranca.md`
 - Orca (automações, orquestração, servidor, **Bots**) e links oficiais: `references/orca.md`
 - Incidentes reais e a trava que cada um gerou: `references/incidentes.md`
-- Captura, investigação e homologação (de onde vêm as issues que a fábrica pega): `references/captura.md`
+- Captura, investigação e homologação (de onde vêm as issues que a fábrica pega e para onde vão os PRs): `references/captura.md`; a fila de PRs: skill `homologar`
 
 ## Documentação do Orca
 Antes de afirmar como o Orca funciona ou de usar uma flag, busque `https://orca.dev/llms.txt` e a

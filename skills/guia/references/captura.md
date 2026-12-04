@@ -16,7 +16,7 @@ A execução continua sendo da fábrica, que só pega issue liberada.
 |---|---|---|---|
 | **Investigador** (skill `captura`) | repositórios e fontes do perfil | issue rascunho e comentário | push, etiqueta `agente`, merge, alterar código |
 | **Fábrica** | a issue liberada | branch `fabrica/*` e PR | merge, `.github/`, outro repositório |
-| **Homologador** | PR, CI, evals | comentário-resumo | mesclar |
+| **Homologador** (skill `homologar`, `scripts/fabrica-homologacao.py`) | PR, CI, evals | nada (só imprime a fila) | mesclar, comentar, etiquetar |
 | **A pessoa** | tudo | `agente`, merge | |
 
 **Limite conhecido:** "o investigador nunca faz push nem `agente`" é **instrução**, não permissão técnica. Impor de verdade depende de o Orca

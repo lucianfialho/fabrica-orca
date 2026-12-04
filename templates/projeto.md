@@ -23,6 +23,13 @@ Datas que mudam a prioridade. Uma etiqueta por marco (ex.: `marco-AAAA-MM-DD`), 
 O que o investigador nunca pode fazer ou ler neste projeto (dado de cliente, segredos, áreas sensíveis, pastas fora do escopo).
 - 
 
+## Homologação
+O que é deste projeto para a fila de PRs (`fabrica-homologacao.py`). Padrões separados por vírgula; **somam** aos padrões do plugin (`.github/`, migrations,
+pastas de segurança e de dados pessoais, lockfiles; telas `.tsx`/`.css`).
+- sensível: 
+- interface: 
+- fora do github: 
+
 ## Limites
 - investigações por dia: 5
 - tempo por investigação: 
