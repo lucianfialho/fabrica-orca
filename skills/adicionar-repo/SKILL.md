@@ -13,6 +13,7 @@ Confirme antes de: dar push, fazer merge, mudar proteção de branch ou ligar a 
 4. **Main:** proteção ou ruleset exigindo PR. Se o plano não permitir, registre a decisão.
 5. **Etiquetas:** `agente`, `em-andamento`, `needs-human`, `risco:alto`, `risco:baixo`. Rode `scripts/fabrica-etiquetas.sh dono/repo`
    (só mostra o que falta). Com o ok da pessoa, repita com `--aplicar`: ele cria só as que faltam. Sem `risco:alto` e `risco:baixo` o workflow de risco falha.
+5b. **Captura (opcional):** para o repo ter caixa de entrada, rode `scripts/fabrica-etiquetas.sh --aplicar --captura dono/repo` (cria `inbox`, `investigando`, `rascunho`, `decisao`, `estacionamento`) e crie `.fabrica/projeto.md` a partir de `${CLAUDE_PLUGIN_ROOT}/templates/projeto.md` (repositórios, fontes de leitura, marcos, regras). A skill `captura` lê esse arquivo.
 6. **Token:** inclua o repo no token do dono. Editar o token não muda o valor.
 7. **Liberadores:** ajuste o arquivo no host.
 8. **Host:** `fabrica-add-repo dono/repo` como `agents`. Fixe as versões de ferramentas iguais às do CI.

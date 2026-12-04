@@ -12,6 +12,7 @@ um agente num host próprio entrega um PR, outra esteira revisa, **uma pessoa fa
 | `/fabrica-orca:diagnosticar` | Descobrir por que a fábrica parou, travou ou entrou em laço |
 | `/fabrica-orca:atualizar` | Atualizar o Orca (cliente e host), o plugin e o que ele instalou no host |
 | `/fabrica-orca:quadro` | Gerar o quadro (painel + fluxo por fábrica) |
+| `/fabrica-orca:captura` | Caixa de entrada: triar e investigar (só leitura) o que a pessoa despeja e deixar issue rascunho |
 
 ## Instalar
 

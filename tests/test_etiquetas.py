@@ -96,10 +96,32 @@ class Etiquetas(unittest.TestCase):
         linha = next(l for l in AUDITOR.read_text(encoding="utf-8").splitlines() if l.lstrip().startswith("for l in "))
         no_auditor = re.search(r"for l in (.*); do", linha).group(1).split()
         self.assertEqual(sorted(no_auditor), sorted(TODAS))
-        self.assertEqual(sorted(re.findall(r'^\s*"([^|"]+)\|', SCRIPT.read_text(encoding="utf-8"), re.M)), sorted(TODAS))
+        # só o array PRINCIPAL: as etiquetas da captura são opcionais (--captura) e o auditor não depende delas
+        principal = re.search(r"^ETIQUETAS=\(\n(.*?)\n\)", SCRIPT.read_text(encoding="utf-8"), re.M | re.S).group(1)
+        self.assertEqual(sorted(re.findall(r'^\s*"([^|"]+)\|', principal, re.M)), sorted(TODAS))
 
     def test_auditor_aponta_o_comando_que_corrige(self):
         self.assertIn("fabrica-etiquetas.sh --aplicar", AUDITOR.read_text(encoding="utf-8"))
+
+    def test_captura_so_entra_com_a_opcao(self):
+        # sem --captura: só as 5 da fábrica (o auditor e o workflow de risco dependem só delas)
+        _, feitas = self.roda("--aplicar", "owner/repo")
+        self.assertEqual(sorted(f[1] for f in feitas), sorted(TODAS))
+        # com --captura (em qualquer ordem dos argumentos): as 5 mais as da caixa de entrada
+        _, feitas = self.roda("--captura", "--aplicar", "owner/repo")
+        extras = sorted(set(f[1] for f in feitas) - set(TODAS))
+        self.assertEqual(extras, ["decisao", "estacionamento", "inbox", "investigando", "rascunho"])
+        self.assertNotIn("agente", extras, "a etiqueta que libera para a fábrica não pode nascer da captura")
+
+    def test_captura_sem_aplicar_so_mostra(self):
+        r, feitas = self.roda("--captura", "owner/repo")
+        self.assertEqual(feitas, [])
+        self.assertIn("falta  inbox", r.stdout)
+        self.assertIn("--aplicar --captura owner/repo", r.stdout)
+
+    def test_captura_nao_recria_o_que_existe(self):
+        _, feitas = self.roda("--aplicar", "--captura", "owner/repo", existentes={"owner/repo": TODAS + ["inbox", "rascunho"]})
+        self.assertEqual(sorted(f[1] for f in feitas), ["decisao", "estacionamento", "investigando"])
 
 
 if __name__ == "__main__":
