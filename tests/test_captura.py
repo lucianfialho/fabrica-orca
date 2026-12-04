@@ -6,7 +6,8 @@ import unittest
 import apoio
 
 RAIZ = apoio.RAIZ
-GENERICOS = [RAIZ / "skills/captura/SKILL.md", RAIZ / "skills/guia/references/captura.md", RAIZ / "templates/projeto.md"]
+GENERICOS = [RAIZ / "skills/captura/SKILL.md", RAIZ / "skills/guia/references/captura.md", RAIZ / "templates/projeto.md",
+            RAIZ / "skills/homologar/SKILL.md"]
 # Nomes de produtos, ferramentas e eventos de um projeto específico.
 PROIBIDO = re.compile(r"analytics.?copilot|summit|posthog|hubspot|metricasboss|vtex|opencode", re.I)
 
@@ -32,7 +33,7 @@ class CapturaGenerica(unittest.TestCase):
 
     def test_modelo_do_perfil_tem_as_secoes(self):
         t = (RAIZ / "templates/projeto.md").read_text(encoding="utf-8")
-        for secao in ("## Repositórios", "## Fontes de leitura", "## Marcos", "## Regras do projeto", "## Limites"):
+        for secao in ("## Repositórios", "## Fontes de leitura", "## Marcos", "## Regras do projeto", "## Homologação", "## Limites"):
             self.assertIn(secao, t)
 
     def test_a_captura_esta_ligada_ao_resto_do_plugin(self):
