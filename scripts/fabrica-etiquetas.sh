@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# fabrica-etiquetas.sh [--aplicar] <dono/repo>... : as etiquetas que a fábrica usa. Sem --aplicar só mostra o que falta; com --aplicar cria. Usa o seu gh.
+set -uo pipefail
+APLICAR=0
+[ "${1:-}" = "--aplicar" ] && { APLICAR=1; shift; }
+[ $# -ge 1 ] || { sed -n 2p "$0"; exit 2; }
+# nome|cor|descrição. A mesma lista que o fabrica-auditar-github.sh confere.
+ETIQUETAS=(
+  "agente|1D76DB|Issue liberada por uma pessoa para a fábrica construir"
+  "em-andamento|FBCA04|A fábrica está trabalhando nesta issue"
+  "needs-human|D93F0B|A fábrica parou e precisa de uma pessoa"
+  "risco:alto|D93F0B|Pela regra fixa, exige revisão humana atenta"
+  "risco:baixo|0E8A16|Pela regra fixa, mudança de baixo risco"
+)
+F=0
+for R in "$@"; do
+  echo "== $R"
+  # falha de consulta nunca vira "nada a fazer"
+  existentes=$(gh label list -R "$R" --limit 500 --json name --jq '.[].name') || { echo "  FALHA  não consegui listar as etiquetas"; F=1; continue; }
+  faltam=0
+  for item in "${ETIQUETAS[@]}"; do
+    IFS='|' read -r nome cor desc <<< "$item"
+    if printf '%s\n' "$existentes" | grep -qxF -- "$nome"; then
+      echo "  ok     $nome"
+    elif [ "$APLICAR" = 1 ]; then
+      if gh label create "$nome" -R "$R" --color "$cor" --description "$desc" >/dev/null; then
+        echo "  criada $nome"
+      else
+        echo "  FALHA  não consegui criar $nome"; F=1
+      fi
+    else
+      echo "  falta  $nome"; faltam=1
+    fi
+  done
+  [ "$faltam" = 0 ] || echo "  nada foi alterado. Para criar as que faltam: fabrica-etiquetas.sh --aplicar $R"
+done
+exit $F

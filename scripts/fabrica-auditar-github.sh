@@ -15,8 +15,10 @@ for R in "$@"; do
   w=$(gh api "repos/$R/contents/.github/workflows" --jq '[.[].name]|join(" ")' 2>/dev/null) || w=""
   echo "$w" | grep -qw ci.yml && echo "  ok     ci.yml" || echo "  AVISO  sem ci.yml (workflows: ${w:-nenhum visível})"
   echo "$w" | grep -qw risk.yml && echo "  ok     risk.yml" || echo "  AVISO  sem classificação de risco"
+  faltam=""
   for l in agente em-andamento needs-human risco:alto risco:baixo; do
-    gh api "repos/$R/labels/$l" --jq .name >/dev/null 2>&1 || echo "  AVISO  falta a etiqueta $l"
+    gh api "repos/$R/labels/$l" --jq .name >/dev/null 2>&1 || faltam="$faltam $l"
   done
+  [ -z "$faltam" ] || echo "  AVISO  faltam etiquetas:$faltam. Para ver e criar: fabrica-etiquetas.sh --aplicar $R"
 done
 exit $F
